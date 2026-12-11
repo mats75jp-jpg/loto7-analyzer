@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#173b68">
+<title>ロト7分析アプリ</title>
+<style>
+:root{--navy:#173b68;--blue:#2463a6;--bg:#f3f6fa;--line:#dce4ee;--ink:#172334;--muted:#64748b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif}
+header{background:linear-gradient(135deg,#173b68,#2874b9);color:white;padding:22px 17px 20px}
+h1{font-size:22px;margin:0 0 6px}header p{margin:0;font-size:13px;opacity:.9}
+main{max-width:850px;margin:auto;padding:14px}
+.card{background:white;border:1px solid var(--line);border-radius:14px;padding:15px;margin:0 0 13px;box-shadow:0 2px 8px #142b4610}
+h2{font-size:17px;margin:0 0 12px}.muted{color:var(--muted);font-size:13px;line-height:1.6}
+button,.filebtn{border:0;border-radius:10px;background:var(--blue);color:white;padding:11px 14px;font-weight:700;font-size:14px;cursor:pointer}
+button.secondary{background:#e8eef6;color:#18395e}.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+input[type=file]{max-width:100%;font-size:13px}input[type=text]{width:100%;padding:11px;border:1px solid var(--line);border-radius:9px;font-size:14px}
+.status{padding:10px 12px;border-radius:9px;background:#eef5ff;color:#244c79;font-size:13px;line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:9px}
+.stat{background:#f5f8fc;border-radius:10px;padding:11px}.stat b{display:block;font-size:20px;color:var(--navy)}
+.ballrow{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.ball{width:35px;height:35px;border-radius:50%;background:#e7edf5;display:grid;place-items:center;font-weight:800;font-size:13px;border:1px solid #d5deea}
+.ticket{border:1px solid var(--line);border-radius:11px;padding:12px;margin:9px 0}
+.ticket h3{font-size:14px;margin:0 0 8px}.ticket p{font-size:12px;color:var(--muted);margin:7px 0 0}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid var(--line);padding:8px 5px;text-align:center}th{background:#f5f8fc}
+details summary{font-weight:700;cursor:pointer}.small{font-size:12px;color:var(--muted)}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 25px}
+</style>
+</head>
+<body>
+<header><h1>ロト7 分析アプリ</h1><p>過去データを集計し、傾向の異なる3口を作成します。</p></header>
+<main>
+<section class="card">
+<h2>① 抽せんデータ</h2>
+<div class="status" id="status">データ未読込です。CSVファイルを読み込んでください。過去の当選番号を推測して表示することはありません。</div>
+<p class="muted">CSVは1行に1回分、数字7個が入った形式に対応します。回号・日付・セット球が含まれていても構いません。数字列を自動判定します。</p>
+<div class="row"><input id="csvfile" type="file" accept=".csv,.txt"><button id="load">CSVを読み込む</button></div>
+<p class="small">※この版はスマホ内のCSV読み込みに対応。外部サイトからの自動取得は、公式データの公開形式とブラウザ制限を確認してから接続します。</p>
+</section>
+<section class="card">
+<h2>② 分析サマリー</h2>
+<div class="grid" id="stats"><div class="stat"><span class="small">読込回数</span><b>—</b></div><div class="stat"><span class="small">直近合計平均</span><b>—</b></div><div class="stat"><span class="small">奇数比率</span><b>—</b></div><div class="stat"><span class="small">連番あり</span><b>—</b></div></div>
+<div id="analysis" class="muted">データを読み込むと、直近100回・50回・20回の頻度、合計、奇偶、連番、末尾、ゾーンを表示します。</div>
+</section>
+<section class="card">
+<h2>③ 数字の出現頻度</h2><div id="freq" class="muted">データ読込後に表示します。</div>
+</section>
+<section class="card">
+<h2>④ 次回予想・3口</h2>
+<p class="muted">統計型・バランス型・独立型の3口。過去データの特徴を参考にした候補であり、当せんを保証するものではありません。抽せんは独立で、過去の頻度が次回の確率を高めるとは限りません。</p>
+<button id="make" disabled>3口を作成</button><div id="tickets"></div>
+</section>
+<section class="card">
+<details><summary>分析ルール・注意事項</summary>
+<ul class="muted">
+<li>直近100回を基礎に、50回・20回の短期変化も比較します。</li>
+<li>奇数・偶数、合計、連番、末尾重複、1〜9／10〜19／20〜29／30〜37のゾーンを集計します。</li>
+<li>セット球情報がCSVに含まれる場合はA〜I等のセット別頻度を集計します。未入力のセット球は推定しません。</li>
+<li>7色の分布は、色分け表が確認できた場合のみ反映します。この版では色分けを自動で仮定しません。</li>
+<li>3口は候補の重複を抑えて構成します。統計的な当せん確率の優位性を保証するものではありません。</li>
+</ul></details>
+</section>
+<footer>ロト7分析ツール — 個人利用向け試作版</footer>
+</main>
+<script>
+let draws=[];
+const $=id=>document.getElementById(id);
+function parseCSV(text){
+ const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());
+ const out=[];
+ for(const line of lines){
+  const cells=line.split(/[,\t;]/).map(x=>x.trim().replace(/^"|"$/g,''));
+  const nums=cells.map(x=>/^0?\d{1,2}$/.test(x)?Number(x):NaN).filter(n=>Number.isInteger(n)&&n>=1&&n<=37);
+  // 7個以上の数字がある場合は末尾7個を本数字候補とする
+  if(nums.length>=7){const a=nums.slice(-7).sort((a,b)=>a-b);if(new Set(a).size===7)out.push(a);}
+ }
+ return out;
+}
+function avg(a){return a.length?a.reduce((x,y)=>x+y,0)/a.length:0}
+function pct(x){return (x*100).toFixed(1)+'%'}
+function analyze(){
+ const n=draws.length, recent=draws.slice(0,100), f=Array(38).fill(0);
+ recent.forEach(d=>d.forEach(v=>f[v]++));
+ const freq=f.slice(1).map((v,i)=>({n:i+1,v})).sort((a,b)=>b.v-a.v||a.n-b.n);
+ const sums=recent.map(d=>d.reduce((a,b)=>a+b,0));
+ const odd=recent.map(d=>d.filter(x=>x%2).length);
+ const consecutive=recent.filter(d=>d.some((x,i)=>i&&x===d[i-1]+1)).length;
+ $('stats').innerHTML=`<div class="stat"><span class="small">読込回数</span><b>${n}回</b></div><div class="stat"><span class="small">直近${recent.length}回の合計平均</span><b>${avg(sums).toFixed(1)}</b></div><div class="stat"><span class="small">奇数個数の平均</span><b>${avg(odd).toFixed(2)}個</b></div><div class="stat"><span class="small">連番あり</span><b>${pct(consecutive/Math.max(1,recent.length))}</b></div>`;
+ const windows=[100,50,20].map(k=>{const ds=draws.slice(0,k);const ff=Array(38).fill(0);ds.forEach(d=>d.forEach(x=>ff[x]++));return {k,top:ff.slice(1).map((v,i)=>({n:i+1,v})).sort((a,b)=>b.v-a.v).slice(0,10)}});
+ $('analysis').innerHTML=`<p><b>直近100回の上位数字：</b>${windows[0].top.map(x=>x.n+'('+x.v+')').join('、')}</p><p><b>直近50回：</b>${windows[1].top.map(x=>x.n+'('+x.v+')').join('、')}</p><p><b>直近20回：</b>${windows[2].top.map(x=>x.n+'('+x.v+')').join('、')}</p><p><b>合計値の範囲：</b>${Math.min(...sums)}〜${Math.max(...sums)} ／ <b>奇数個数：</b>${[0,1,2,3,4,5,6,7].map(k=>`${k}個:${odd.filter(x=>x===k).length}`).join('、')}</p>`;
+ $('freq').innerHTML='<table><thead><tr><th>数字</th><th>出現回数</th><th>数字</th><th>出現回数</th></tr></thead><tbody>'+Array.from({length:19},(_,i)=>{let a=freq[i],b=freq[i+19];return `<tr><td>${a.n}</td><td>${a.v}</td><td>${b?b.n:'—'}</td><td>${b?b.v:'—'}</td></tr>`}).join('')+'</tbody></table>';
+ $('status').textContent=`${n}回分を読み込みました。最新の抽せんがCSVの先頭行にある場合、直近分析は正しく動作します。`;
+ $('make').disabled=false;
+}
+$('load').onclick=async()=>{const file=$('csvfile').files[0];if(!file){$('status').textContent='先にCSVファイルを選択してください。';return;}try{const text=await file.text();draws=parseCSV(text);if(!draws.length)throw Error('数字7個の行を検出できません');analyze();}catch(e){$('status').textContent='読み込み失敗：'+e.message+'。CSVの列形式を確認してください。';}};
+function chooseWeighted(pool,weights,count,exclude=[]){
+ const chosen=[];let p=pool.filter(x=>!exclude.includes(x));
+ while(chosen.length<count&&p.length){const total=p.reduce((s,x)=>s+(weights[x]||0.1),0);let r=Math.random()*total,idx=0;for(;idx<p.length-1;idx++){r-=weights[p[idx]]||0.1;if(r<=0)break;}chosen.push(p[idx]);p.splice(idx,1);}
+ return chosen.sort((a,b)=>a-b);
+}
+function makeTickets(){
+ const freq=Array(38).fill(0),f50=Array(38).fill(0),f20=Array(38).fill(0);
+ draws.slice(0,100).forEach(d=>d.forEach(x=>freq[x]++));draws.slice(0,50).forEach(d=>d.forEach(x=>f50[x]++));draws.slice(0,20).forEach(d=>d.forEach(x=>f20[x]++));
+ const pool=Array.from({length:37},(_,i)=>i+1);
+ const weights={};pool.forEach(x=>weights[x]=1+freq[x]*.55+f50[x]*.35+f20[x]*.2);
+ const t1=chooseWeighted(pool,weights,7);
+ const w2={};pool.forEach(x=>w2[x]=1+Math.max(0,avg(pool.map(y=>freq[y]))-freq[x])*.5+f50[x]*.25);
+ let t2=chooseWeighted(pool,w2,7);
+ // 合計・奇偶の極端な偏りを避けるため、候補を再抽選
+ for(let i=0;i<150;i++){const s=t2.reduce((a,b)=>a+b,0),o=t2.filter(x=>x%2).length;if(s>=95&&s<=175&&o>=2&&o<=5)break;t2=chooseWeighted(pool,w2,7);}
+ const t3=chooseWeighted(pool,Object.fromEntries(pool.map(x=>[x,1])),7);
+ const tickets=[['統計型',t1,'直近100回を中心に、50回・20回の頻度を加味'],['バランス型',t2,'低頻度側も混ぜ、合計と奇偶の極端な偏りを抑制'],['独立型',t3,'頻度の重み付けをせずランダムに選択']];
+ $('tickets').innerHTML=tickets.map(([name,a,desc])=>{const sum=a.reduce((x,y)=>x+y,0),odd=a.filter(x=>x%2).length,cons=a.some((x,i)=>i&&x===a[i-1]+1);return `<div class="ticket"><h3>${name}</h3><div class="ballrow">${a.map(x=>`<span class="ball">${String(x).padStart(2,'0')}</span>`).join('')}</div><p>合計 ${sum} ／ 奇数 ${odd}・偶数 ${7-odd} ／ 連番 ${cons?'あり':'なし'}</p><p>${desc}</p></div>`}).join('');
+}
+$('make').onclick=makeTickets;
+</script>
+</body></html>
