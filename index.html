@@ -66,16 +66,32 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 25px}
 <script>
 let draws=[];
 const $=id=>document.getElementById(id);
-function parseCSV(text){
- const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(x=>x.trim());
- const out=[];
- for(const line of lines){
-  const cells=line.split(/[,\t;]/).map(x=>x.trim().replace(/^"|"$/g,''));
-  const nums=cells.map(x=>/^0?\d{1,2}$/.test(x)?Number(x):NaN).filter(n=>Number.isInteger(n)&&n>=1&&n<=37);
-  // 7個以上の数字がある場合は末尾7個を本数字候補とする
-  if(nums.length>=7){const a=nums.slice(-7).sort((a,b)=>a-b);if(new Set(a).size===7)out.push(a);}
- }
- return out;
+function parseCSV(text) {
+  const lines = text.replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .filter(line => line.trim());
+
+  if (lines.length < 2) return [];
+
+  const delimiter = lines[0].includes('\t') ? '\t' : ',';
+  const draws = [];
+
+  for (let i = 1; i < lines.length; i++) {
+    const cells = lines[i].split(delimiter)
+      .map(x => x.trim().replace(/^"|"$/g, ''));
+
+    const nums = cells.slice(2, 9).map(Number);
+
+    if (
+      nums.length === 7 &&
+      nums.every(n => Number.isInteger(n) && n >= 1 && n <= 37) &&
+      new Set(nums).size === 7
+    ) {
+      draws.push(nums.sort((a, b) => a - b));
+    }
+  }
+
+  return draws;
 }
 function avg(a){return a.length?a.reduce((x,y)=>x+y,0)/a.length:0}
 function pct(x){return (x*100).toFixed(1)+'%'}
