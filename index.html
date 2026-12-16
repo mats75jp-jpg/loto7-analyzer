@@ -52,6 +52,12 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 25px}
 <button id="make" disabled>3口を作成</button><div id="tickets"></div>
 </section>
 <section class="card">
+<h2>⑤ 保存した予想と結果確認</h2>
+<p class="muted">作った3口は、この端末の中（ブラウザの保存領域）に保存できます。対象の回を書いて保存し、抽せん後に当せん数字を入れると、口ごとに一致数と等級の目安を確認できます。</p>
+<div class="row"><input type="text" id="targetLabel" placeholder="対象の回（例：第710回）" style="flex:1;min-width:160px"><button id="saveTickets" disabled>この3口を保存</button></div>
+<div id="savedList" class="muted" style="margin-top:10px">まだ保存した予想はありません。</div>
+</section>
+<section class="card">
 <details><summary>分析ルール・注意事項</summary>
 <ul class="muted">
 <li>直近100回を基礎に、50回・20回の短期変化も比較します。</li>
@@ -187,8 +193,68 @@ function makeTickets(){
  const t2=makeTicket(pool,w2,[t1]);
  const t3=makeTicket(pool,Object.fromEntries(pool.map(x=>[x,1])),[t1,t2]);
  const tickets=[['統計型',t1,'直近100回を中心に、50回・20回の頻度を加味'],['バランス型',t2,'低頻度側も混ぜ、統計型との重なりと合計・奇偶の偏りを抑制'],['独立型',t3,'頻度の重み付けをせず、先の2口との重なりを抑えて選択']];
+ lastTickets=tickets.map(([name,nums])=>({name,nums}));
+ $('saveTickets').disabled=false;
  $('tickets').innerHTML=tickets.map(([name,a,desc],i)=>{const sum=a.reduce((x,y)=>x+y,0),odd=a.filter(x=>x%2).length,cons=a.some((x,j)=>j&&x===a[j-1]+1);const overlaps=tickets.slice(0,i).map(([,p])=>overlapCount(a,p));const overlapText=i?` ／ 先の口との重なり ${overlaps.join('・')}個`:'';return `<div class="ticket"><h3>${name}</h3><div class="ballrow">${a.map(x=>`<span class="ball">${String(x).padStart(2,'0')}</span>`).join('')}</div><p>合計 ${sum} ／ 奇数 ${odd}・偶数 ${7-odd} ／ 連番 ${cons?'あり':'なし'}${overlapText}</p><p>${desc}</p></div>`}).join('');
 }
 $('make').onclick=makeTickets;
+let lastTickets=[];
+const SAVED_KEY='loto7_saved_tickets_v1';
+function loadSaved(){try{return JSON.parse(localStorage.getItem(SAVED_KEY))||[]}catch(e){return[]}}
+function storeSaved(list){localStorage.setItem(SAVED_KEY,JSON.stringify(list))}
+function gradeOf(match,bonusMatch){
+ if(match===7)return '1等';
+ if(match===6&&bonusMatch>=1)return '2等';
+ if(match===6)return '3等';
+ if(match===5)return '4等';
+ if(match===4)return '5等';
+ if(match===3&&bonusMatch>=1)return '6等';
+ return '当せん圏外';
+}
+function renderSaved(){
+ const list=loadSaved();
+ if(!list.length){$('savedList').innerHTML='まだ保存した予想はありません。';return;}
+ $('savedList').innerHTML=list.map(entry=>{
+  const ticketsHtml=entry.tickets.map(t=>{
+   let verdict='';
+   if(entry.result){
+    const m=t.nums.filter(x=>entry.result.main.includes(x)).length;
+    const b=t.nums.filter(x=>entry.result.bonus.includes(x)).length;
+    verdict=`<p>本数字 ${m}個一致 ／ ボーナス ${b}個一致 → ${gradeOf(m,b)}</p>`;
+   }
+   return `<div class="ticket"><h3>${t.name}</h3><div class="ballrow">${t.nums.map(x=>`<span class="ball">${String(x).padStart(2,'0')}</span>`).join('')}</div>${verdict}</div>`;
+  }).join('');
+  const resultText=entry.result?`<p class="small">当せん数字：${entry.result.main.join('・')}${entry.result.bonus.length?' ／ ボーナス：'+entry.result.bonus.join('・'):''}</p>`:'';
+  return `<div style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px"><p><b>${entry.label||'対象未記入'}</b> <span class="small">${entry.savedAt} 保存</span></p>${resultText}${ticketsHtml}<div class="row"><input type="text" id="result-${entry.id}" placeholder="当せん数字7個（ボーナスは / の後に。例：1 5 9 12 20 28 33 / 7 18）" style="flex:1;min-width:200px"><button class="secondary" onclick="verifySaved(${entry.id})">結果を確認</button><button class="secondary" onclick="deleteSaved(${entry.id})">削除</button></div></div>`;
+ }).join('');
+}
+function verifySaved(id){
+ const input=document.getElementById('result-'+id);
+ const parts=(input.value||'').split('/');
+ const main=(parts[0].match(/\d+/g)||[]).map(Number).filter(n=>n>=1&&n<=37);
+ const bonus=((parts[1]||'').match(/\d+/g)||[]).map(Number).filter(n=>n>=1&&n<=37).slice(0,2);
+ if(main.length!==7||new Set(main).size!==7){alert('当せん数字は1〜37の異なる7個を入力してください。');return;}
+ const list=loadSaved();
+ const entry=list.find(e=>e.id===id);
+ if(!entry)return;
+ entry.result={main:main.slice().sort((a,b)=>a-b),bonus};
+ storeSaved(list);
+ renderSaved();
+}
+function deleteSaved(id){
+ if(!confirm('この保存した予想を削除しますか？'))return;
+ storeSaved(loadSaved().filter(e=>e.id!==id));
+ renderSaved();
+}
+$('saveTickets').onclick=()=>{
+ if(!lastTickets.length)return;
+ const list=loadSaved();
+ list.unshift({id:Date.now(),label:$('targetLabel').value.trim(),savedAt:new Date().toLocaleString('ja-JP'),tickets:lastTickets,result:null});
+ storeSaved(list);
+ renderSaved();
+ $('saveTickets').textContent='保存しました';
+ setTimeout(()=>{$('saveTickets').textContent='この3口を保存';},1500);
+};
+renderSaved();
 </script>
 </body></html>
