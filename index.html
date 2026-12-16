@@ -44,7 +44,10 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 25px}
 <div id="analysis" class="muted">データを読み込むと、直近100回・50回・20回の頻度、合計、奇偶、連番、末尾、ゾーンを表示します。</div>
 </section>
 <section class="card">
-<h2>③ 数字の出現頻度</h2><div id="freq" class="muted">データ読込後に表示します。</div>
+<h2>③ 数字の出現頻度</h2>
+<div class="row" style="margin-bottom:10px"><button class="secondary" id="freqByCount">出現回数順</button><button class="secondary" id="freqByNumber">数字順（1〜37）</button></div>
+<div id="freq" class="muted">データ読込後に表示します。</div>
+<div id="setball" class="muted" style="margin-top:12px"></div>
 </section>
 <section class="card">
 <h2>④ 次回予想・3口</h2>
@@ -62,7 +65,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 25px}
 <ul class="muted">
 <li>直近100回を基礎に、50回・20回の短期変化も比較します。</li>
 <li>奇数・偶数、合計、連番、末尾重複、1〜9／10〜19／20〜29／30〜37のゾーンを集計します。</li>
-<li>セット球情報がCSVに含まれる場合はA〜I等のセット別頻度を集計します。未入力のセット球は推定しません。</li>
+<li>セット球（A〜Jの1文字）がCSVの列に含まれる場合だけ、セット別の回数と、そのセットでよく出た数字を集計します。列がない場合は集計せず、推定もしません。</li>
 <li>7色の分布は、色分け表が確認できた場合のみ反映します。この版では色分けを自動で仮定しません。</li>
 <li>3口は候補の重複を抑えて構成します。統計的な当せん確率の優位性を保証するものではありません。</li>
 </ul></details>
@@ -71,6 +74,9 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 25px}
 </main>
 <script>
 let draws=[];
+let setBalls=[];
+let freqCounts=null;
+let freqOrder='count';
 const $=id=>document.getElementById(id);
 function validSeven(nums) {
   return nums.length === 7 &&
@@ -87,6 +93,11 @@ function parseCSV(text) {
 
   lines.forEach((line, idx) => {
     const lineNo = idx + 1;
+    // 見出し行（日本語や英単語を含む先頭行）は、n1〜n7のような列名を数字と誤読しないよう先に除く
+    if (idx === 0 && (/[\u3040-\u30ff\u4e00-\u9fff]/.test(line) || /[A-Za-z]{2,}/.test(line))) {
+      result.headerSkipped = true;
+      return;
+    }
     const delimiter = line.includes('\t') ? '\t' : ',';
     const cells = line.split(delimiter)
       .map(x => x.trim().replace(/^"|"$/g, ''));
@@ -120,7 +131,8 @@ function parseCSV(text) {
     }
 
     if (nums) {
-      result.draws.push({ nums: nums.slice().sort((a, b) => a - b), drawNo });
+      const setCell = cells.find(c => /^[A-J]$/.test(c));
+      result.draws.push({ nums: nums.slice().sort((a, b) => a - b), drawNo, setBall: setCell || null });
     } else if (idx === 0 && /[^\d,\t\s"']/.test(line)) {
       result.headerSkipped = true; // 見出し行は「読めなかった行」に数えない
     } else {
@@ -132,6 +144,7 @@ function parseCSV(text) {
   if (result.draws.length && result.draws.every(d => d.drawNo !== null)) {
     result.draws.sort((a, b) => b.drawNo - a.drawNo);
   }
+  result.setBalls = result.draws.map(d => d.setBall);
   result.draws = result.draws.map(d => d.nums);
   return result;
 }
@@ -140,18 +153,45 @@ function pct(x){return (x*100).toFixed(1)+'%'}
 function analyze(){
  const n=draws.length, recent=draws.slice(0,100), f=Array(38).fill(0);
  recent.forEach(d=>d.forEach(v=>f[v]++));
- const freq=f.slice(1).map((v,i)=>({n:i+1,v})).sort((a,b)=>b.v-a.v||a.n-b.n);
+ freqCounts=f;
  const sums=recent.map(d=>d.reduce((a,b)=>a+b,0));
  const odd=recent.map(d=>d.filter(x=>x%2).length);
  const consecutive=recent.filter(d=>d.some((x,i)=>i&&x===d[i-1]+1)).length;
  $('stats').innerHTML=`<div class="stat"><span class="small">読込回数</span><b>${n}回</b></div><div class="stat"><span class="small">直近${recent.length}回の合計平均</span><b>${avg(sums).toFixed(1)}</b></div><div class="stat"><span class="small">奇数個数の平均</span><b>${avg(odd).toFixed(2)}個</b></div><div class="stat"><span class="small">連番あり</span><b>${pct(consecutive/Math.max(1,recent.length))}</b></div>`;
  const windows=[100,50,20].map(k=>{const ds=draws.slice(0,k);const ff=Array(38).fill(0);ds.forEach(d=>d.forEach(x=>ff[x]++));return {k,top:ff.slice(1).map((v,i)=>({n:i+1,v})).sort((a,b)=>b.v-a.v).slice(0,10)}});
  $('analysis').innerHTML=`<p><b>直近100回の上位数字：</b>${windows[0].top.map(x=>x.n+'('+x.v+')').join('、')}</p><p><b>直近50回：</b>${windows[1].top.map(x=>x.n+'('+x.v+')').join('、')}</p><p><b>直近20回：</b>${windows[2].top.map(x=>x.n+'('+x.v+')').join('、')}</p><p><b>合計値の範囲：</b>${Math.min(...sums)}〜${Math.max(...sums)} ／ <b>奇数個数：</b>${[0,1,2,3,4,5,6,7].map(k=>`${k}個:${odd.filter(x=>x===k).length}`).join('、')}</p>`;
- $('freq').innerHTML='<table><thead><tr><th>数字</th><th>出現回数</th><th>数字</th><th>出現回数</th></tr></thead><tbody>'+Array.from({length:19},(_,i)=>{let a=freq[i],b=freq[i+19];return `<tr><td>${a.n}</td><td>${a.v}</td><td>${b?b.n:'—'}</td><td>${b?b.v:'—'}</td></tr>`}).join('')+'</tbody></table>';
+ renderFreq();
+ renderSetBalls();
  $('status').textContent=`${n}回分を読み込みました。回号があるCSVは新しい順に並べ替えました。回号がないCSVは、新しい回が先頭にある前提で直近分析をします。`;
  $('make').disabled=false;
 }
-$('load').onclick=async()=>{const file=$('csvfile').files[0];if(!file){$('status').textContent='先にCSVファイルを選択してください。';return;}try{const text=await file.text();const parsed=parseCSV(text);draws=parsed.draws;if(!draws.length)throw Error('数字7個の行を検出できません');analyze();if(parsed.skipped.length){$('status').textContent+=` 読めなかった行が${parsed.skipped.length}行ありました（${parsed.skipped.slice(0,10).join('、')}行目${parsed.skipped.length>10?' ほか':''}）。その行は分析に入っていません。`;}else{$('status').textContent+=' 読めなかった行はありませんでした。';}}catch(e){$('status').textContent='読み込み失敗：'+e.message+'。CSVの列形式を確認してください。';}};
+function renderFreq(){
+ if(!freqCounts)return;
+ const rows=freqCounts.slice(1).map((v,i)=>({n:i+1,v}));
+ if(freqOrder==='count')rows.sort((a,b)=>b.v-a.v||a.n-b.n);
+ $('freq').innerHTML='<p class="small">直近'+Math.min(100,draws.length)+'回分・'+(freqOrder==='count'?'出現回数順':'数字順')+'</p><table><thead><tr><th>数字</th><th>出現回数</th><th>数字</th><th>出現回数</th></tr></thead><tbody>'+Array.from({length:19},(_,i)=>{let a=rows[i],b=rows[i+19];return `<tr><td>${a.n}</td><td>${a.v}</td><td>${b?b.n:'—'}</td><td>${b?b.v:'—'}</td></tr>`}).join('')+'</tbody></table>';
+}
+$('freqByCount').onclick=()=>{freqOrder='count';renderFreq();};
+$('freqByNumber').onclick=()=>{freqOrder='number';renderFreq();};
+function renderSetBalls(){
+ const known=setBalls.map((set,i)=>({set,nums:draws[i]})).filter(x=>x.set);
+ if(!known.length){
+  $('setball').innerHTML='<p><b>セット球：</b>CSVにセット球の列がないため集計していません（推定はしません）。列にA〜Jの1文字を入れると集計します。</p>';
+  return;
+ }
+ const bySet={};
+ known.forEach(({set,nums})=>{
+  if(!bySet[set])bySet[set]={count:0,freq:Array(38).fill(0)};
+  bySet[set].count++;
+  nums.forEach(x=>bySet[set].freq[x]++);
+ });
+ const rows=Object.keys(bySet).sort().map(set=>{
+  const top=bySet[set].freq.slice(1).map((v,i)=>({n:i+1,v})).sort((a,b)=>b.v-a.v||a.n-b.n).slice(0,7);
+  return `<tr><td>${set}</td><td>${bySet[set].count}回</td><td>${top.map(x=>x.n+'('+x.v+')').join('、')}</td></tr>`;
+ }).join('');
+ $('setball').innerHTML=`<p><b>セット球別集計</b>（セット球が分かる${known.length}回分／全${draws.length}回）</p><table><thead><tr><th>セット</th><th>回数</th><th>よく出た数字（上位7）</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+$('load').onclick=async()=>{const file=$('csvfile').files[0];if(!file){$('status').textContent='先にCSVファイルを選択してください。';return;}try{const text=await file.text();const parsed=parseCSV(text);draws=parsed.draws;setBalls=parsed.setBalls||[];if(!draws.length)throw Error('数字7個の行を検出できません');analyze();if(parsed.skipped.length){$('status').textContent+=` 読めなかった行が${parsed.skipped.length}行ありました（${parsed.skipped.slice(0,10).join('、')}行目${parsed.skipped.length>10?' ほか':''}）。その行は分析に入っていません。`;}else{$('status').textContent+=' 読めなかった行はありませんでした。';}}catch(e){$('status').textContent='読み込み失敗：'+e.message+'。CSVの列形式を確認してください。';}};
 function chooseWeighted(pool,weights,count,exclude=[]){
  const chosen=[];let p=pool.filter(x=>!exclude.includes(x));
  while(chosen.length<count&&p.length){const total=p.reduce((s,x)=>s+(weights[x]||0.1),0);let r=Math.random()*total,idx=0;for(;idx<p.length-1;idx++){r-=weights[p[idx]]||0.1;if(r<=0)break;}chosen.push(p[idx]);p.splice(idx,1);}
