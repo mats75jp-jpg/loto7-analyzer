@@ -35,7 +35,8 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 25px}
 <h2>① 抽せんデータ</h2>
 <div class="status" id="status">データ未読込です。CSVファイルを読み込んでください。過去の当選番号を推測して表示することはありません。</div>
 <p class="muted">CSVは1行に1回分です。「数字7個だけの行」「回号,日付,数字7個の行」などに対応し、数字列の場所を自動判定します。回号がある場合は新しい順に並べ替えます。読めなかった行は、読み込み後に行番号でお知らせします。</p>
-<div class="row"><input id="csvfile" type="file" accept=".csv,.txt"><button id="load">CSVを読み込む</button></div>
+<div class="row"><input id="csvfile" type="file" accept=".csv,.txt"><button id="load">CSVを読み込む</button><button id="autofetch" class="secondary">最新データを自動取得</button></div>
+<p class="small">「最新データを自動取得」は、このリポジトリに自動更新で貯まる当選番号CSV（data/loto7.csv）を読み込みます。GitHub Pagesで開いているときに使えます。</p>
 <p class="small">※この版はスマホ内のCSV読み込みに対応。外部サイトからの自動取得は、公式データの公開形式とブラウザ制限を確認してから接続します。</p>
 </section>
 <section class="card">
@@ -296,5 +297,20 @@ $('saveTickets').onclick=()=>{
  setTimeout(()=>{$('saveTickets').textContent='この3口を保存';},1500);
 };
 renderSaved();
+
+$('autofetch').onclick=async()=>{
+ $('status').textContent='最新データを取得しています…';
+ const urls=['data/loto7.csv','https://raw.githubusercontent.com/mats75jp-jpg/loto7-analyzer/main/data/loto7.csv'];
+ let text=null,lastErr=null;
+ for(const u of urls){try{const r=await fetch(u,{cache:'no-store'});if(r.ok){text=await r.text();break;}lastErr=new Error('HTTP '+r.status);}catch(e){lastErr=e;}}
+ if(text===null){$('status').textContent='自動取得できませんでした：'+(lastErr?lastErr.message:'')+'。GitHub Pagesで開いているか確認してください。CSVの手動読み込みは今まで通り使えます。';return;}
+ try{
+  const parsed=parseCSV(text);draws=parsed.draws;setBalls=parsed.setBalls||[];
+  if(!draws.length)throw Error('数字7個の行を検出できません');
+  analyze();
+  const setCount=setBalls.filter(x=>x).length;
+  $('status').textContent+='（自動取得データ：'+draws.length+'回分、セット球が入っているのは'+setCount+'回分です。セット球は公式の機械可読な発表がないため、取れた回だけ入っています）';
+ }catch(e){$('status').textContent='自動取得したデータの読み込みに失敗しました：'+e.message;}
+};
 </script>
 </body></html>
