@@ -66,8 +66,69 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 25px}
 <script>
 let draws=[];
 const $=id=>document.getElementById(id);
-function validSeven(nums){return nums.length===7&&nums.every(n=>Number.isInteger(n)&&n>=1&&n<=37)&&new Set(nums).size===7;}function parseCSV(text){const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(line=>line.trim());const result={draws:[],skipped:[],headerSkipped:false};if(!lines.length)return result;lines.forEach((line,idx)=>{const lineNo=idx+1;const delimiter=line.includes('\t')?'\t':',';const cells=line.split(delimiter).map(x=>x.trim().replace(/^"|"$/g,''));const cellNums=cells.map(Number);let nums=null;let drawNo=null;if(cells.length>=9&&validSeven(cellNums.slice(2,9))){nums=cellNums.slice(2,9);if(Number.isInteger(cellNums[0])&&cellNums[0]>=1)drawNo=cellNums[0];}if(!nums&&cells.length===7&&validSeven(cellNums)){nums=cellNums;}if(!nums){for(let s=0;s+7<=cellNums.length;s++){if(validSeven(cellNums.slice(s,s+7))){nums=cellNums.slice(s,s+7);if(s>=1&&Number.isInteger(cellNums[0])&&cellNums[0]>=1)drawNo=cellNums[0];break;}}}if(!nums){const ints=(line.match(/-?\d+/g)||[]).map(Number);if(validSeven(ints))nums=ints;}if(nums){result.draws.push({nums:nums.slice().sort((a,b)=>a-b),drawNo});}else if(idx===0&&/[^\d,\t\s"']/.test(line)){result.headerSkipped=true;}else{result.skipped.push(lineNo);}});if(result.draws.length&&result.draws.every(d=>d.drawNo!==null)){result.draws.sort((a,b)=>b.drawNo-a.drawNo);}result.draws=result.draws.map(d=>d.nums);return result;}
-  
+function validSeven(nums) {
+  return nums.length === 7 &&
+    nums.every(n => Number.isInteger(n) && n >= 1 && n <= 37) &&
+    new Set(nums).size === 7;
+}
+function parseCSV(text) {
+  const lines = text.replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .filter(line => line.trim());
+
+  const result = { draws: [], skipped: [], headerSkipped: false };
+  if (!lines.length) return result;
+
+  lines.forEach((line, idx) => {
+    const lineNo = idx + 1;
+    const delimiter = line.includes('\t') ? '\t' : ',';
+    const cells = line.split(delimiter)
+      .map(x => x.trim().replace(/^"|"$/g, ''));
+    const cellNums = cells.map(Number);
+    let nums = null;
+    let drawNo = null;
+
+    // 形式1: 回号,日付,数字7個（従来形式を最優先）
+    if (cells.length >= 9 && validSeven(cellNums.slice(2, 9))) {
+      nums = cellNums.slice(2, 9);
+      if (Number.isInteger(cellNums[0]) && cellNums[0] >= 1) drawNo = cellNums[0];
+    }
+    // 形式2: 数字7個だけの行
+    if (!nums && cells.length === 7 && validSeven(cellNums)) {
+      nums = cellNums;
+    }
+    // 形式3: 前後に列があっても、連続する7セルが数字として読める場所を探す
+    if (!nums) {
+      for (let s = 0; s + 7 <= cellNums.length; s++) {
+        if (validSeven(cellNums.slice(s, s + 7))) {
+          nums = cellNums.slice(s, s + 7);
+          if (s >= 1 && Number.isInteger(cellNums[0]) && cellNums[0] >= 1) drawNo = cellNums[0];
+          break;
+        }
+      }
+    }
+    // 形式4: 区切りなし・スペース区切りなどで、整数がちょうど7個だけある行
+    if (!nums) {
+      const ints = (line.match(/-?\d+/g) || []).map(Number);
+      if (validSeven(ints)) nums = ints;
+    }
+
+    if (nums) {
+      result.draws.push({ nums: nums.slice().sort((a, b) => a - b), drawNo });
+    } else if (idx === 0 && /[^\d,\t\s"']/.test(line)) {
+      result.headerSkipped = true; // 見出し行は「読めなかった行」に数えない
+    } else {
+      result.skipped.push(lineNo);
+    }
+  });
+
+  // 回号が全行で取れた場合は、回号の新しい順に並べ替えて「直近」を正しくする
+  if (result.draws.length && result.draws.every(d => d.drawNo !== null)) {
+    result.draws.sort((a, b) => b.drawNo - a.drawNo);
+  }
+  result.draws = result.draws.map(d => d.nums);
+  return result;
+}
 function avg(a){return a.length?a.reduce((x,y)=>x+y,0)/a.length:0}
 function pct(x){return (x*100).toFixed(1)+'%'}
 function analyze(){
@@ -84,25 +145,49 @@ function analyze(){
  $('status').textContent=`${n}回分を読み込みました。回号があるCSVは新しい順に並べ替えました。回号がないCSVは、新しい回が先頭にある前提で直近分析をします。`;
  $('make').disabled=false;
 }
-$('load').onclick=async()=>{const file=$('csvfile').files[0];if(!file){$('status').textContent='先にCSVファイルを選択してください。';return;}try{const text=await file.text();const parsed=parseCSV(text);draws=parsed.draws;if(!draws.length)throw Error('数字7個の行を検出できません');analyze();if(parsed.skipped.length){$('status').textContent+=' 読めなかった行: '+parsed.skipped.join(', ')+'行目。';}else{$('status').textContent+=' 読めなかった行はありませんでした。';}}catch(e){$('status').textContent='読み込み失敗：'+e.message+'。CSVの列形式を確認してください。';}};
+$('load').onclick=async()=>{const file=$('csvfile').files[0];if(!file){$('status').textContent='先にCSVファイルを選択してください。';return;}try{const text=await file.text();const parsed=parseCSV(text);draws=parsed.draws;if(!draws.length)throw Error('数字7個の行を検出できません');analyze();if(parsed.skipped.length){$('status').textContent+=` 読めなかった行が${parsed.skipped.length}行ありました（${parsed.skipped.slice(0,10).join('、')}行目${parsed.skipped.length>10?' ほか':''}）。その行は分析に入っていません。`;}else{$('status').textContent+=' 読めなかった行はありませんでした。';}}catch(e){$('status').textContent='読み込み失敗：'+e.message+'。CSVの列形式を確認してください。';}};
 function chooseWeighted(pool,weights,count,exclude=[]){
  const chosen=[];let p=pool.filter(x=>!exclude.includes(x));
  while(chosen.length<count&&p.length){const total=p.reduce((s,x)=>s+(weights[x]||0.1),0);let r=Math.random()*total,idx=0;for(;idx<p.length-1;idx++){r-=weights[p[idx]]||0.1;if(r<=0)break;}chosen.push(p[idx]);p.splice(idx,1);}
  return chosen.sort((a,b)=>a-b);
+}
+function overlapCount(a,b){return a.filter(x=>b.includes(x)).length;}
+function ticketPenalty(ticket,previous){
+ // 先の口と重なる数字ほど強く避け、合計・奇偶の極端な偏りも避ける
+ let penalty=previous.reduce((s,p)=>s+overlapCount(ticket,p)**2*10,0);
+ const sum=ticket.reduce((a,b)=>a+b,0),odd=ticket.filter(x=>x%2).length;
+ if(sum<95)penalty+=(95-sum)/5;
+ if(sum>175)penalty+=(sum-175)/5;
+ if(odd<2)penalty+=(2-odd)*8;
+ if(odd>5)penalty+=(odd-5)*8;
+ return penalty;
+}
+function makeTicket(pool,baseWeights,previous){
+ // 既に使った数字の重みを下げた候補を複数作り、重なりと偏りが最も小さいものを選ぶ
+ const used=Array(38).fill(0);
+ previous.forEach(t=>t.forEach(x=>used[x]++));
+ const weights={};
+ pool.forEach(x=>weights[x]=(baseWeights[x]||1)*Math.pow(0.3,used[x]));
+ let best=null,bestPenalty=Infinity;
+ for(let i=0;i<120;i++){
+  const candidate=chooseWeighted(pool,weights,7);
+  const penalty=ticketPenalty(candidate,previous);
+  if(penalty<bestPenalty){best=candidate;bestPenalty=penalty;}
+  if(bestPenalty===0)break;
+ }
+ return best;
 }
 function makeTickets(){
  const freq=Array(38).fill(0),f50=Array(38).fill(0),f20=Array(38).fill(0);
  draws.slice(0,100).forEach(d=>d.forEach(x=>freq[x]++));draws.slice(0,50).forEach(d=>d.forEach(x=>f50[x]++));draws.slice(0,20).forEach(d=>d.forEach(x=>f20[x]++));
  const pool=Array.from({length:37},(_,i)=>i+1);
  const weights={};pool.forEach(x=>weights[x]=1+freq[x]*.55+f50[x]*.35+f20[x]*.2);
- const t1=chooseWeighted(pool,weights,7);
+ const t1=makeTicket(pool,weights,[]);
  const w2={};pool.forEach(x=>w2[x]=1+Math.max(0,avg(pool.map(y=>freq[y]))-freq[x])*.5+f50[x]*.25);
- let t2=chooseWeighted(pool,w2,7);
- // 合計・奇偶の極端な偏りを避けるため、候補を再抽選
- for(let i=0;i<150;i++){const s=t2.reduce((a,b)=>a+b,0),o=t2.filter(x=>x%2).length;if(s>=95&&s<=175&&o>=2&&o<=5)break;t2=chooseWeighted(pool,w2,7);}
- const t3=chooseWeighted(pool,Object.fromEntries(pool.map(x=>[x,1])),7);
- const tickets=[['統計型',t1,'直近100回を中心に、50回・20回の頻度を加味'],['バランス型',t2,'低頻度側も混ぜ、合計と奇偶の極端な偏りを抑制'],['独立型',t3,'頻度の重み付けをせずランダムに選択']];
- $('tickets').innerHTML=tickets.map(([name,a,desc])=>{const sum=a.reduce((x,y)=>x+y,0),odd=a.filter(x=>x%2).length,cons=a.some((x,i)=>i&&x===a[i-1]+1);return `<div class="ticket"><h3>${name}</h3><div class="ballrow">${a.map(x=>`<span class="ball">${String(x).padStart(2,'0')}</span>`).join('')}</div><p>合計 ${sum} ／ 奇数 ${odd}・偶数 ${7-odd} ／ 連番 ${cons?'あり':'なし'}</p><p>${desc}</p></div>`}).join('');
+ const t2=makeTicket(pool,w2,[t1]);
+ const t3=makeTicket(pool,Object.fromEntries(pool.map(x=>[x,1])),[t1,t2]);
+ const tickets=[['統計型',t1,'直近100回を中心に、50回・20回の頻度を加味'],['バランス型',t2,'低頻度側も混ぜ、統計型との重なりと合計・奇偶の偏りを抑制'],['独立型',t3,'頻度の重み付けをせず、先の2口との重なりを抑えて選択']];
+ $('tickets').innerHTML=tickets.map(([name,a,desc],i)=>{const sum=a.reduce((x,y)=>x+y,0),odd=a.filter(x=>x%2).length,cons=a.some((x,j)=>j&&x===a[j-1]+1);const overlaps=tickets.slice(0,i).map(([,p])=>overlapCount(a,p));const overlapText=i?` ／ 先の口との重なり ${overlaps.join('・')}個`:'';return `<div class="ticket"><h3>${name}</h3><div class="ballrow">${a.map(x=>`<span class="ball">${String(x).padStart(2,'0')}</span>`).join('')}</div><p>合計 ${sum} ／ 奇数 ${odd}・偶数 ${7-odd} ／ 連番 ${cons?'あり':'なし'}${overlapText}</p><p>${desc}</p></div>`}).join('');
 }
 $('make').onclick=makeTickets;
 </script>
